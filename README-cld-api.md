@@ -88,7 +88,7 @@ DB connection uses Laravel’s existing `DB_*` (.env) – no separate CLD DB var
 
 ## Database tables
 
-The service expects these tables (same as the old app). Create them via migrations or your existing schema (e.g. from `private/old-api-app-files/apis_md_local-*.sql`):
+The service expects these tables (same as the old app). Create them via migrations or your existing schema (e.g. from `private/old-api-app-files/apis_md_local-*.sql`, an archive kept locally and not in git):
 
 - `cld_api_tokens`
 - `course_api_data`
