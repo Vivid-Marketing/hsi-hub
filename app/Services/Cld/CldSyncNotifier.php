@@ -23,7 +23,7 @@ class CldSyncNotifier
             return;
         }
 
-        if (! $result->hasIssues() && ! config('cld_api.notify.on_success')) {
+        if (! $result->hasIssues() && ! $result->nothingToSync && ! config('cld_api.notify.on_success')) {
             return;
         }
 
@@ -33,9 +33,11 @@ class CldSyncNotifier
             return;
         }
 
-        $subject = $result->hasIssues()
-            ? '[Hub] CLD sync completed with issues'
-            : '[Hub] CLD sync completed';
+        $subject = match (true) {
+            $result->hasIssues() => '[Hub] CLD sync completed with issues',
+            $result->nothingToSync => '[Hub] CLD sync: nothing to sync',
+            default => '[Hub] CLD sync completed',
+        };
 
         $text = $this->buildTextBody($result);
         $html = '<pre style="font-family:ui-monospace,monospace;font-size:13px;white-space:pre-wrap;">'.e($text).'</pre>';
@@ -108,6 +110,9 @@ class CldSyncNotifier
         $lines[] = 'Mode: '.$result->mode;
         $lines[] = 'Lesson IDs in run: '.$result->totalIds;
         $lines[] = 'Succeeded: '.$result->succeeded;
+        if ($result->nothingToSync) {
+            $lines[] = 'Nothing to sync: CLD returned its course list, but no lessons were updated in the last month.';
+        }
         if ($result->abortReason !== null) {
             $lines[] = 'Aborted: '.$result->abortReason;
         }

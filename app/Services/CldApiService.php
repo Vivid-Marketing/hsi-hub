@@ -20,6 +20,9 @@ class CldApiService
     /** @var array<string, true> CLD locale codes with no Craft category, already logged this run. */
     protected array $unmappedLocaleCodesLogged = [];
 
+    /** Set by apiClidIds() when CLD's course list itself came back empty or failed (vs. nothing updated). */
+    protected ?string $courseListProblem = null;
+
     public function __construct()
     {
         $this->baseUrl = rtrim(config('cld_api.base_url', 'https://cldapi.hsiplatform.com'), '/');
@@ -1601,9 +1604,14 @@ class CldApiService
      */
     public function apiClidIds(bool $printData = false, bool $includeImageAndLocaleChecks = true): array
     {
+        $this->courseListProblem = null;
         $token = $this->getBearerToken();
         $data = $this->getLastUpdatedList($token);
         if (! $token || empty($data)) {
+            // CLD's full course list should never be empty; treat it as an upstream failure, not "nothing to sync".
+            $this->courseListProblem = 'CLD returned no courses from /api/marketing/courses (empty response such as HTTP 204, or the request failed). Full sync could not run.';
+            Log::warning('CLD course list empty or unavailable', ['url' => $this->baseUrl.'/api/marketing/courses']);
+
             return [];
         }
 
@@ -1907,7 +1915,11 @@ class CldApiService
             $table = 'course_api_data';
             $cldids = $this->apiClidIds(false, $includeImageAndLocaleChecks);
             if (empty($cldids)) {
-                return new CldSyncResult('full', 0, 0, [], null, 'No CLD lesson IDs matched the sync criteria (empty list).');
+                if ($this->courseListProblem !== null) {
+                    return new CldSyncResult('full', 0, 0, [], null, $this->courseListProblem);
+                }
+
+                return new CldSyncResult('full', 0, 0, [], null, null, nothingToSync: true);
             }
             echo 'CLD IDs to process: '.count($cldids).PHP_EOL;
             $this->backUpPreviousFeedData();

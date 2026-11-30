@@ -18,6 +18,8 @@ final class CldSyncResult
         public array $failures,
         public ?array $feedMe = null,
         public ?string $abortReason = null,
+        /** CLD answered normally but no lessons were updated in the window — a healthy no-op run. */
+        public bool $nothingToSync = false,
     ) {}
 
     public function hasIssues(): bool
