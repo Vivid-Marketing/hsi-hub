@@ -210,6 +210,7 @@ class CldFeedsController extends Controller
      * Backfill feed for Craft courseImageUrl / courseImageThumbUrl (matched on cldId).
      * Built by `php artisan cld:export-course-images-backfill`; served from storage only
      * (no web refresh, since building it downloads and uploads every image).
+     * Optional ?ids=8364,19527 limits the output to those lessons (for a test import).
      */
     public function backfillCourseImages(Request $request, CldApiService $cldApi)
     {
@@ -220,10 +221,25 @@ class CldFeedsController extends Controller
             abort(404, 'Course images backfill not built yet. Run: php artisan cld:export-course-images-backfill');
         }
 
-        return response(
-            File::get($path),
+        $ids = array_filter(
+            array_map('trim', explode(',', (string) $request->query('ids', ''))),
+            fn ($id) => ctype_digit($id)
+        );
+        if ($ids === []) {
+            return response(File::get($path), 200, ['Content-Type' => 'application/json; charset=UTF-8']);
+        }
+
+        $wanted = array_flip(array_map('intval', $ids));
+        $rows = array_values(array_filter(
+            json_decode(File::get($path), true) ?: [],
+            fn ($row) => isset($wanted[(int) ($row['LessonID'] ?? 0)])
+        ));
+
+        return response()->json(
+            $rows,
             200,
-            ['Content-Type' => 'application/json; charset=UTF-8']
+            ['Content-Type' => 'application/json; charset=UTF-8'],
+            JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
         );
     }
 
