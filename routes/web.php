@@ -32,6 +32,8 @@ Route::prefix('feeds/cld')->group(function () {
         ->name('feeds.cld.courses.backfill.course-languages');
     Route::get('/courses/backfill/removeVideoWord', [CldFeedsController::class, 'backfillRemoveVideoWord'])
         ->name('feeds.cld.courses.backfill.remove-video-word');
+    Route::get('/courses/backfill/courseImages', [CldFeedsController::class, 'backfillCourseImages'])
+        ->name('feeds.cld.courses.backfill.course-images');
 });
 
 // Internal endpoint for Course Catalog PDF batch ingestion (signed request).

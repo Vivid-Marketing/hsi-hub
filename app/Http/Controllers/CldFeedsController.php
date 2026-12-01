@@ -207,6 +207,27 @@ class CldFeedsController extends Controller
     }
 
     /**
+     * Backfill feed for Craft courseImageUrl / courseImageThumbUrl (matched on cldId).
+     * Built by `php artisan cld:export-course-images-backfill`; served from storage only
+     * (no web refresh, since building it downloads and uploads every image).
+     */
+    public function backfillCourseImages(Request $request, CldApiService $cldApi)
+    {
+        $this->guardPasskey($request);
+
+        $path = $cldApi->courseImagesBackfillExportPath();
+        if (! File::exists($path)) {
+            abort(404, 'Course images backfill not built yet. Run: php artisan cld:export-course-images-backfill');
+        }
+
+        return response(
+            File::get($path),
+            200,
+            ['Content-Type' => 'application/json; charset=UTF-8']
+        );
+    }
+
+    /**
      * Backfill feed to clear Craft coursevideo on courses where it was set to the literal word "video".
      * Course list comes from private/courses-coursevideo-video-word-nov-03-2026.csv (queried from Craft).
      */

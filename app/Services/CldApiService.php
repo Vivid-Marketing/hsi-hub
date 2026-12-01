@@ -331,6 +331,89 @@ class CldApiService
         return storage_path('app/cld-api/backfill-course-languages.json');
     }
 
+    public function courseImagesBackfillExportPath(): string
+    {
+        return storage_path('app/cld-api/backfill-course-images.json');
+    }
+
+    public function courseImagesBackfillIdsPath(): string
+    {
+        return base_path('private/course-images-backfill-ids-dec-01-2026.txt');
+    }
+
+    /**
+     * Re-run the CLD thumbnail -> optimize -> DO Spaces pipeline for the given lesson IDs and
+     * write a FeedMe backfill JSON containing only the image fields (matched on cldId).
+     * Lessons whose image could not be processed are left out of the feed (so Craft keeps
+     * whatever it has) and returned in 'failures'.
+     *
+     * @param  array<int, int>  $lessonIds
+     * @param  callable(int $lessonId, string $status): void|null  $progress
+     * @return array{written: int, failures: array<int, array{lesson_id: int, reason: string}>}|null
+     */
+    public function writeCourseImagesBackfillExport(array $lessonIds, ?string $path = null, ?callable $progress = null): ?array
+    {
+        $token = $this->getBearerToken();
+        if (! $token) {
+            return null;
+        }
+
+        $rows = [];
+        $failures = [];
+
+        foreach (array_values(array_unique(array_map('intval', $lessonIds))) as $lessonId) {
+            $reason = null;
+
+            try {
+                $catalog = $this->getCldDataRequest($token, $lessonId);
+                $item = isset($catalog['LessonID']) ? $catalog : ($catalog[0] ?? null);
+                $lessonName = is_array($item) ? (string) ($item['LessonName'] ?? '') : '';
+
+                $cldImageUrl = $this->getCldThumbnailUrl($lessonId, $token);
+                if (! $cldImageUrl) {
+                    $reason = 'No thumbnail in CLD';
+                } else {
+                    $cdn = $this->processCldImageUrlToCdn($cldImageUrl, 'CLD-'.$lessonId, $lessonName !== '' ? $lessonName : (string) $lessonId);
+                    if (empty($cdn['lgCdnUrl']) || empty($cdn['smCdnUrl'])) {
+                        $reason = 'Image download/optimize/upload failed (see laravel.log)';
+                    } else {
+                        $rows[] = [
+                            'cldId' => 'CLD-'.$lessonId,
+                            'LessonID' => $lessonId,
+                            'LessonName' => $lessonName,
+                            'courseImageUrl' => $cdn['lgCdnUrl'],
+                            'courseImageThumbUrl' => $cdn['smCdnUrl'],
+                        ];
+                    }
+                }
+            } catch (\Throwable $e) {
+                $reason = 'Exception: '.$e->getMessage();
+                Log::error('CLD image backfill failed for lesson', ['lesson_id' => $lessonId, 'error' => $e->getMessage()]);
+            }
+
+            if ($reason !== null) {
+                $failures[] = ['lesson_id' => $lessonId, 'reason' => $reason];
+            }
+            if ($progress) {
+                $progress($lessonId, $reason ?? 'ok');
+            }
+        }
+
+        $path = $path ?? $this->courseImagesBackfillExportPath();
+        $directory = dirname($path);
+        if (! File::isDirectory($directory)) {
+            File::makeDirectory($directory, 0775, true);
+        }
+
+        $json = json_encode($rows, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        if ($json === false) {
+            return null;
+        }
+        File::put($path, $json);
+
+        return ['written' => count($rows), 'failures' => $failures];
+    }
+
     /**
      * Enabled Craft course rows with a cldId, for backfill feeds.
      *
